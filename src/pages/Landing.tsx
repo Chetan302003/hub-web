@@ -19,6 +19,7 @@ import {
   Activity,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { toast } from 'sonner';
 
 function AnimatedCounter({ target, suffix = '', prefix = '' }: { target: number; suffix?: string; prefix?: string }) {
   const [count, setCount] = useState(0);
@@ -105,6 +106,50 @@ const features = [
 export default function Landing() {
   const { user } = useAuth();
   const { stats, leaderboard } = useFleetStats();
+  const [isDownloading, setIsDownloading] = useState(false);
+
+  const handleDesktopDownload = async () => {
+    setIsDownloading(true);
+
+    try {
+      const response = await fetch(
+        'https://api.github.com/repos/Chetan302003/Meth-Hub/releases/latest',
+        { headers: { Accept: 'application/vnd.github+json' } }
+      );
+      if (!response.ok) {
+        throw new Error(`GitHub returned ${response.status}`);
+      }
+
+      const release: unknown = await response.json();
+      if (!release || typeof release !== 'object' || !('assets' in release) || !Array.isArray(release.assets)) {
+        throw new Error('The latest release has no downloadable assets');
+      }
+
+      const installer = release.assets.find(
+        (asset): asset is { name: string; browser_download_url: string } =>
+          typeof asset === 'object' &&
+          asset !== null &&
+          'name' in asset &&
+          typeof asset.name === 'string' &&
+          asset.name.toLowerCase().includes('setup') &&
+          asset.name.toLowerCase().endsWith('.exe') &&
+          'browser_download_url' in asset &&
+          typeof asset.browser_download_url === 'string'
+      );
+
+      if (!installer) {
+        throw new Error('No Windows setup installer was found in the latest release');
+      }
+
+      window.location.assign(installer.browser_download_url);
+    } catch (error) {
+      console.error('Failed to download the latest desktop app:', error);
+      toast.error('Could not find the latest desktop installer. Please try again later.');
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
   return (
     <div className="min-h-screen relative overflow-x-hidden">
       {/* Background HUD Layers */}
@@ -141,15 +186,16 @@ export default function Landing() {
               {user ? "Enter Hub Dashboard" : "Explore Fleet Dashboard"}
               <ArrowRight size={22} className="group-hover:translate-x-1 transition-transform" />
             </Link>
-            <a
-               href="https://github.com/Chetan302003/Meth-Hub/releases/latest"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-ghost px-10 py-4 rounded-xl text-lg flex items-center gap-3"
+            <button
+              type="button"
+              onClick={handleDesktopDownload}
+              disabled={isDownloading}
+              aria-busy={isDownloading}
+              className="btn-ghost px-10 py-4 rounded-xl text-lg flex items-center gap-3 disabled:opacity-60"
             >
               <Download size={22} />
-              Desktop App
-            </a>
+              {isDownloading ? 'Preparing Download...' : 'Desktop App'}
+            </button>
           </div>
         </motion.div>
       </section>
